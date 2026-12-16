@@ -78,9 +78,10 @@
   .kp-units { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
   .kp-units button { font-size: 18px; padding: 10px 0; background: #f3f7f5; color: var(--accent); border: 1px solid var(--accent); border-radius: 10px; }
   .kp-enter { width: 100%; margin-top: 8px; font-size: 22px; padding: 14px 0; border-radius: 10px; }
-  html.touch #unitBtns, html.touch #checkBtn, html.touch #sumsCheckBtn, html.touch #pctCheckBtn { display: none !important; }
+  html.touch #unitBtns, html.touch #checkBtn, html.touch #sumsCheckBtn, html.touch #pctCheckBtn, html.touch #packCheckBtn { display: none !important; }
   html.touch #answer, html.touch #sumsAnswer, html.touch #pctAnswer { caret-color: transparent; }
   details summary { cursor: pointer; font-weight: bold; }
+  details.hist { margin-top: 12px; } details.hist > summary { font-weight: normal; color: var(--muted); font-size: 14px; }
   #plan { margin-top: 10px; }
   .task { display: grid; grid-template-columns: 26px 1fr; gap: 6px; align-items: start; padding: 7px 8px; border-radius: 8px; margin: 4px 0; font-size: 14px; background: #fff; border: 1px solid var(--line); }
   .task .ck { font-size: 18px; line-height: 1.1; }
@@ -205,9 +206,10 @@
       <div class="row" style="justify-content:center;margin-top:12px"><button class="secondary" id="pctStopBtn">End round</button></div>
     </div>
     <div id="pctSummary" style="display:none"></div>
-    <h2>Percentage mistakes (saved)</h2>
+    <details class="hist"><summary>📁 Percentage mistakes (Claude reads these from your daily report)</summary>
     <div id="pctMistakes" class="empty">No mistakes yet 🎉</div>
     <button class="secondary" id="pctClear">Clear</button>
+    </details>
   </div>
 
   <!-- ============ ONLINE TEST (Assessio-style numerical) ============ -->
@@ -226,9 +228,10 @@
       <div class="row" style="justify-content:center;margin-top:12px"><button class="secondary" id="testStopBtn">End round</button></div>
     </div>
     <div id="testSummary" style="display:none"></div>
-    <h2>Online-test mistakes by type (saved)</h2>
+    <details class="hist"><summary>📁 Online-test mistakes by type (Claude reads these from your daily report)</summary>
     <div id="testMistakes" class="empty">No mistakes yet 🎉</div>
     <button class="secondary" id="testClear">Clear</button>
+    </details>
   </div>
 
   <!-- ============ EXHIBIT SUMS ============ -->
@@ -250,9 +253,10 @@
       <div class="row" style="justify-content:center;margin-top:12px"><button class="secondary" id="sumsStopBtn">End round</button></div>
     </div>
     <div id="sumsSummary" style="display:none"></div>
-    <h2>Exhibit-sums mistakes (saved)</h2>
+    <details class="hist"><summary>📁 Exhibit-sums mistakes (Claude reads these from your daily report)</summary>
     <div id="sumsMistakes" class="empty">No mistakes yet 🎉</div>
     <button class="secondary" id="sumsClear">Clear</button>
+    </details>
   </div>
 
   <!-- ============ SETUP ============ -->
@@ -344,21 +348,20 @@
 
   <!-- ============ HISTORY ============ -->
   <div class="card">
-    <h2>Mistake history (this round)</h2>
+    <details class="hist"><summary>📁 History: this round, weak-spots notebook, progress log (Claude reads these from your daily report)</summary>
+    <h3>Mistake history (this round)</h3>
     <div id="history" class="empty">No mistakes yet 🎉</div>
-  </div>
 
-  <div class="card">
-    <h2>Weak spots notebook (saved between sessions)</h2>
+    <h3>Weak spots notebook (saved between sessions)</h3>
     <p class="hint">Every wrong or slow answer lands here. Answer it right and fast 3 times in a row and it "graduates" out of the notebook.</p>
     <div id="weakTable"></div>
     <button class="secondary" id="clearWeak">Clear notebook</button>
-  </div>
 
-  <div class="card">
-    <h2>Progress log (last 10 rounds)</h2>
+    <h3>Progress log (last 10 rounds)</h3>
     <div id="logTable"></div>
     <button class="secondary" id="clearLog">Clear log</button>
+
+    </details>
   </div>
 
   <div class="card">
@@ -493,6 +496,7 @@ const LEVELS = [
 const LEARN_MAX = 20;                               // a table = ×1 … ×20
 const LEARN_ORDER = [12, 50, 25, 15, 30, 75];       // suggested order: easiest patterns first
 const MASTER_STREAK = 2;
+const KNOWN_AT = 0.9;                               // 90% on the progress bar = ✅ known = the next chapter opens
 
 function factMastered(f, n) { const x = store.facts[f + "x" + n]; return !!x && x.streak >= MASTER_STREAK; }
 function tableMastery(f) {
@@ -519,7 +523,7 @@ function tableProgress(f) {
   return (step1Done(f) ? 0.1 : 0) + 0.9 * lv / (3 * LEARN_MAX);
 }
 function tableStatus(f) {
-  if (store.knownTables[f] || tableMastery(f) >= 0.9) return "known";
+  if (store.knownTables[f] || tableProgress(f) >= KNOWN_AT) return "known";   // the same number the bar shows
   if (store.learning[f] || tableProgress(f) > 0) return "learning";
   return "new";
 }
@@ -668,9 +672,16 @@ function renderMotivation() {
   $("applyDays").textContent = a == null ? "–" : Math.max(a, 0);
   $("interviewDays").textContent = iv == null ? "–" : Math.max(iv, 0);
 
-  const pct = Math.min(100, Math.round(100 * t.q / goal));
+  // The day is DONE when every task of today's plan is ticked, even if that took fewer than 100 questions
+  // (e.g. a learn pack's Step 1 + Step 2 on the same day already count 40 questions)
+  if (!t.done && t.rounds > 0 && workoutComplete()) {
+    t.done = true;
+    if (t.q < goal) { store.xp += 100; award("goal"); }     // the +100 bonus, if the 100 questions didn't already give it
+    saveStore();
+  }
+  const pct = t.done ? 100 : Math.min(100, Math.round(100 * t.q / goal));
   $("goalBar").style.width = pct + "%";
-  $("goalTxt").textContent = t.q >= goal ? `✅ done (${t.q}/${goal} questions)` : `${t.q} / ${goal} questions`;
+  $("goalTxt").textContent = t.done || t.q >= goal ? `✅ done (${t.q} questions)` : `${t.q} / ${goal} questions`;
 
   const L = levelInfo(store.xp);
   $("levelTxt").innerHTML = `<b>Level ${L.idx + 1}: ${L.name}</b>`;
@@ -683,7 +694,7 @@ function renderMotivation() {
     const d = new Date(); d.setDate(d.getDate() - i);
     const k = dayKey(d), r = store.days[k];
     let cls = "dot";
-    if (r && r.q >= goal) cls += " done"; else if (r && r.q > 0) cls += " part"; else if (d.getDay() === rest) cls += " rest";
+    if (r && (r.q >= goal || r.done)) cls += " done"; else if (r && r.q > 0) cls += " part"; else if (d.getDay() === rest) cls += " rest";
     if (k === today) cls += " today";
     html += `<div class="day"><div class="${cls}"></div>${"SMTWTFS"[d.getDay()]}</div>`;
   }
@@ -712,10 +723,18 @@ function buildPlan() {
   const goal = +store.settings.dailyGoal || 100;
   const tasks = [];
 
-  // 1) LEARN
+  // 1) LEARN — one NEW thing at a time: a new table and a new learn pack never start together, they take turns
   const sug = suggestNext();
   const learnedSomethingToday = todays.some(s => s.mode === "learn");
-  if (sug) {
+  const PK = window.packsAPI, packIdx = PK ? PK.currentPack() : -1;
+  const packSt = packIdx >= 0 ? PK.packStatus(packIdx) : null;
+  const packsKnown = PK ? PK.PACKS.filter((_, i) => PK.packStatus(i) === "known").length : 0;
+  const extraTablesKnown = LEARN_ORDER.filter(f => f !== 12 && f !== 50 && tableStatus(f) === "known").length;
+  const packFirst = packsKnown <= extraTablesKnown;          // turns: pack, table, pack, table…
+  const holdTable = sug && !sug.busy && (packSt === "learning" || (packSt === "new" && packFirst));
+  const holdPack = (packSt === "new") && sug && (sug.busy || (!sug.busy && !packFirst));
+  if (holdTable) tasks.push({ done: true, title: `Learn: ×${sug.f} waits for its turn`, sub: `One new thing at a time: ×${sug.f} starts when the learn pack is ✅ known.` });
+  else if (sug) {
     const f = sug.f;
     const fin = s => s.mode === "learn" && s.learnFactor === f && (s.finished != null ? s.finished : s.n >= LEARN_MAX);
     const doneStep2 = todays.some(s => fin(s) && s.stage === "shuffle");
@@ -734,7 +753,9 @@ function buildPlan() {
     tasks.push(t);
   }
   // 1b) LEARN PACK (anchors, division, cubes): starts after ×50 is known, one pack at a time
-  const packTask = window.packsAPI ? window.packsAPI.planTask() : null;
+  const packTask = !PK ? null : holdPack
+    ? { done: true, title: `Learn pack: ${PK.PACKS[packIdx].name.split(":")[0]} waits for its turn`, sub: `One new thing at a time: it starts when ×${sug.f} is ✅ known.` }
+    : PK.planTask();
   if (packTask) tasks.push(packTask);
 
   // 3) WEAK SPOTS (computed before drill so the drill target leaves room for it)
@@ -742,13 +763,16 @@ function buildPlan() {
   const reviewDone = todays.some(s => s.mode === "review");
   const weakTask = reviewDone ? { done: true, title: "Weak spots: cleaned up", sub: `${weakN} left in your notebook` }
     : weakN === 0 ? { done: true, title: "Weak spots: notebook empty 🎉", sub: "Nothing to fix today" }
-    : { done: false, title: `Weak spots: 1 round`, sub: `~2 min | ${weakN} in your notebook`, left: 20, run: { mode: "review" }, btn: "Weak spots round" };
+    : { done: false, title: `Weak spots: 1 round`, sub: `~2 min | ${weakN} in your notebook`, left: reviewLen(), run: { mode: "review" }, btn: "Weak spots round" };
 
   // 2) DRILL
-  const reserved = (sug && !tasks[0].done ? LEARN_MAX : qBy("learn")) + (weakTask.done ? qBy("review") : 20)
+  const reserved = (sug && tasks[0] && !tasks[0].done ? LEARN_MAX : qBy("learn")) + (weakTask.done ? qBy("review") : 20)
     + Math.max(PCT_DAILY, pctQsToday()) + Math.max(TEST_DAILY, testQsToday())
     + (packTask ? (packTask.done ? window.packsAPI.packQsToday() : 20) : 0);   // percentages, online test and the learn pack count toward the 100 too
-  const target = Math.max(20, Math.ceil((goal - reserved) / 20) * 20);
+  let target = Math.max(20, Math.ceil((goal - reserved) / 20) * 20);
+  // Lock: once today's plan is set, the Normal target can only go DOWN (fixes: weak notebook emptying → extra rounds appearing)
+  if (store.planLock && store.planLock.day === today) target = Math.min(target, store.planLock.normal);
+  store.planLock = { day: today, normal: target };
   const qN = qBy("normal");
   const known = knownFactors().map(f => "×" + f).join(", ");
   tasks.push(qN >= target
@@ -1059,6 +1083,8 @@ function buildShortcut(q) {
 // PICKING QUESTIONS
 // =====================================================================
 function weakWeight(w) { return 1 + 2 * w.wrong + w.slow; }
+function weakEligible() { return Object.values(store.weak).filter(w => tableStatus(w.f) === "known"); }
+function reviewLen() { return Math.min(20, Math.max(6, 3 * weakEligible().length)); }   // 1 item → 6 questions, not 20
 
 function weightedPick(list) {
   const total = list.reduce((s, w) => s + weakWeight(w), 0);
@@ -1117,6 +1143,7 @@ function startGame() {
   if (isNaN(s.min) || isNaN(s.max) || s.min < 1 || s.min > s.max) { alert("Check the range: 'from' must be 1 or more and not bigger than 'to'."); return; }
   if (isNaN(s.total) || s.total < 1) s.total = 20;
   if (isNaN(s.target) || s.target <= 0) s.target = 5;
+  if (s.mode === "review") s.total = Math.min(s.total, reviewLen());
 
   game = { startedAt: Date.now(), s, results: [], graduated: [], celebrations: [], xpGained: 0, current: null, locked: false, waitingForNext: false, startTime: 0,
            queue: s.mode === "learn" ? buildLearnQueue(s.learnFactor, s.stage) : null, masteryBefore: s.mode === "learn" ? tableProgress(s.learnFactor) : 0 };
@@ -1134,6 +1161,7 @@ function startGame() {
 function nextQuestion() {
   const learn = game.s.mode === "learn";
   if (learn ? game.queue.length === 0 : game.results.length >= game.s.total) { finishRound(); return; }
+  if (game.s.mode === "review" && weakEligible().length === 0) { finishRound(); return; }   // notebook emptied mid-round: done, nothing to fix
   if (learn) {
     const it = game.queue.shift();
     // 50/50 which side the table number sits on (50 × 7 or 7 × 50), in every step
@@ -2142,7 +2170,7 @@ window.onload = function () {
     let lv = 0; for (let i = 0; i < N_CARDS; i++) lv += cardLevel(p, i);
     return (step1Passed(p) || data().step1[p] ? 0.1 : 0) + 0.9 * lv / (3 * N_CARDS);
   }
-  function packKnown(p) { let m = 0; for (let i = 0; i < N_CARDS; i++) if (cardLevel(p, i) === 3) m++; return m >= KNOWN_SHARE * N_CARDS; }
+  function packKnown(p) { return packProgress(p) >= 0.9; }   // the same number the bar shows: 90% = ✅ known = next pack opens
   function unlocked(idx) {
     if (idx === 0) return typeof tableStatus === "function" && tableStatus(50) === "known";
     return packKnown(PACKS[idx - 1].id);
@@ -2687,6 +2715,22 @@ function buildReport() {
   const days = [];
   for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const r = store.days[dayKey(d)]; days.push(`${dayKey(d).slice(5)} ${r && r.rounds ? r.q + "q" : "-"}`); }
   L.push("Last 7 days: " + days.join(", "));
+  // ---- Mistakes, so Claude can track and interpret them (Iulia doesn't need to read the history cards) ----
+  const wk = Date.now() - 7 * 864e5, recent = r => r.date && new Date(r.date).getTime() >= wk;
+  L.push("MISTAKES, last 7 days:");
+  const facts = Object.entries(store.facts || {}).filter(([k, x]) => /^\d+x\d+$/.test(k) && x.wrong > 0)
+    .sort((a, b) => b[1].wrong / (b[1].right + b[1].wrong) - a[1].wrong / (a[1].right + a[1].wrong)).slice(0, 6);
+  L.push("  Multiplication, weakest facts (wrong/total, all time): " + (facts.length ? facts.map(([k, x]) => `${k} ${x.wrong}/${x.right + x.wrong}`).join(", ") : "none"));
+  const pm = ((store.pct && store.pct.mistakes) || []).filter(recent);
+  if (pm.length) {
+    const sh = pm.filter(m => m.kind === "share"), of = pm.filter(m => m.kind !== "share");
+    L.push(`  Percentages: ${pm.length} misses (${sh.length} "what % is it", ${of.length} "how much is X%"; ${pm.filter(m => m.slowOnly).length} right but slow). Examples: ` +
+      pm.slice(0, 6).map(m => `${m.q}${m.kind === "share" ? " =?%" : ""}: said ${m.ans}, exact ${m.exact}, ${m.sec}s`).join("; "));
+  } else L.push("  Percentages: no misses");
+  const tb = Object.values((store.test && store.test.byType) || {}).filter(x => x.wrong + x.slow > 0).sort((a, b) => (b.wrong * 2 + b.slow) - (a.wrong * 2 + a.slow)).slice(0, 6);
+  L.push("  Online test, by type (all time, wrong/slow/right): " + (tb.length ? tb.map(x => `${x.type} ${x.wrong}/${x.slow}/${x.right}`).join(", ") : "none"));
+  const sm = ((store.sums && store.sums.mistakes) || []).filter(recent);
+  L.push("  Exhibit sums: " + (sm.length ? `${sm.length} misses, e.g. ` + sm.slice(0, 3).map(m => `${m.nums.join("+")}: said ${m.ans}, exact ${m.exact} (${m.pct}% off, ${m.sec}s)`).join("; ") : "no misses"));
   return L.join("\n");
 }
 function workoutComplete() { try { return buildPlan().every(t => t.done); } catch (e) { return false; } }
@@ -2820,6 +2864,7 @@ function anyRoundActive() {
     for (const k of new Set([...Object.keys(a.days || {}), ...Object.keys(b.days || {})])) {
       const x = (a.days || {})[k] || {}, y = (b.days || {})[k] || {};
       m.days[k] = { q: Math.max(x.q || 0, y.q || 0), rounds: Math.max(x.rounds || 0, y.rounds || 0) };
+      if (x.done || y.done) m.days[k].done = true;
     }
     m.xp = Math.max(a.xp || 0, b.xp || 0);
     m.totalGraduated = Math.max(a.totalGraduated || 0, b.totalGraduated || 0);

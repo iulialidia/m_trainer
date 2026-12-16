@@ -26,7 +26,10 @@ export default async (req) => {
     const { key, date, report, practiced, workoutDone } = await req.json();
     if (key !== APP_KEY || !/^\d{4}-\d{2}-\d{2}$/.test(date || "") || typeof report !== "string")
       return new Response("bad request", { status: 400, headers: cors });
-    const props = { "Math report": { rich_text: [{ text: { content: report.slice(0, 1990) } }] } };
+    // Notion allows max 2000 characters per text piece, so a long report is sent as several pieces (max 20)
+    const pieces = [];
+    for (let i = 0; i < report.length && pieces.length < 20; i += 1990) pieces.push({ text: { content: report.slice(i, i + 1990) } });
+    const props = { "Math report": { rich_text: pieces.length ? pieces : [{ text: { content: "" } }] } };
     if (practiced) props["Math app"] = { checkbox: true };
     if (workoutDone) props["Workout"] = { checkbox: true };
     const q = await notion(`databases/${DB_ID}/query`, "POST", { filter: { property: "Date", date: { equals: date } }, page_size: 1 });
