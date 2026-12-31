@@ -65,6 +65,11 @@
   .opt .k { display: inline-block; width: 22px; color: var(--muted); font-weight: bold; }
   .opt.correct { background: #e3f4ea; border-color: var(--green); }
   .opt.wrong { background: #fdecea; border-color: var(--red); }
+  #testOpts.pics { grid-template-columns: repeat(5, 1fr) !important; max-width: 420px; }
+  #testOpts.pics .opt { padding: 4px; text-align: center; }
+  #testOpts.pics .opt .k { display: block; width: auto; }
+  #testOpts.pics .opt svg { width: 100%; height: auto; }
+  #testQ svg { vertical-align: middle; }
   .pz { margin: 10px 0 12px; }
   /* ---------- phone number pad ---------- */
   .pkfrac { display:inline-flex; flex-direction:column; vertical-align:middle; text-align:center; margin:0 3px; line-height:1.15; font-size:0.85em; }
@@ -214,9 +219,9 @@
 
   <!-- ============ ONLINE TEST (Assessio-style numerical) ============ -->
   <div class="card" id="testCard">
-    <h2>🧪 Online test practice (numerical)</h2>
-    <p class="hint">The numerical questions from BCG's online test (Assessio "People Test Match"): the same templates as your two 80-question simulations, with fresh numbers each time. Real test pace is <b>~20 seconds per question</b>, 5 options, no calculator. After each answer you get <b>the fast way</b>, <b>the trap</b> and <b>a 20-second move</b>.</p>
-    <div id="testIdle"><div class="row"><button id="testStartBtn">Start 10 questions</button></div></div>
+    <h2>🧪 Online test practice</h2>
+    <p class="hint">BCG's online test (Assessio "People Test Match"), mixed like your two 80-question simulations: numbers, words, logic, letters and spatial puzzles, and pictures. The questions that repeated in both simulations come up too, plus fresh versions of every pattern. Real test pace is <b>~20 seconds per question</b>, 5 options, no calculator. After each answer you get <b>the fast way</b>, <b>the trap</b> and <b>a 20-second move</b>.</p>
+    <div id="testIdle"><div class="row"><button id="testStartBtn">Start 20 questions</button></div></div>
     <div id="testPlay" style="display:none;text-align:center">
       <div class="barlbl"><span id="testProgress"></span><span id="testTimer">0.0s</span></div>
       <div id="testType" class="hint" style="margin-top:10px"></div>
@@ -523,7 +528,11 @@ function tableProgress(f) {
   return (step1Done(f) ? 0.1 : 0) + 0.9 * lv / (3 * LEARN_MAX);
 }
 function tableStatus(f) {
-  if (store.knownTables[f] || tableProgress(f) >= KNOWN_AT) return "known";   // the same number the bar shows
+  if (store.knownTables[f]) return "known";
+  // Known stays known: once the bar reaches 90%, the chapter is done for good; later slips go to the Weak spots notebook
+  if (tableProgress(f) >= KNOWN_AT || (f === 50 && window.packsAPI && window.packsAPI.packKnown("anchors"))) {
+    store.knownTables[f] = true; return "known";
+  }
   if (store.learning[f] || tableProgress(f) > 0) return "learning";
   return "new";
 }
@@ -730,7 +739,7 @@ function buildPlan() {
   const packSt = packIdx >= 0 ? PK.packStatus(packIdx) : null;
   const packsKnown = PK ? PK.PACKS.filter((_, i) => PK.packStatus(i) === "known").length : 0;
   const extraTablesKnown = LEARN_ORDER.filter(f => f !== 12 && f !== 50 && tableStatus(f) === "known").length;
-  const packFirst = packsKnown <= extraTablesKnown;          // turns: pack, table, pack, table…
+  const packFirst = packsKnown <= extraTablesKnown + 1;      // turns: Anchors, Neighbours, ×25, next pack, ×15… (packs train percentages, the weakest zone)
   const holdTable = sug && !sug.busy && (packSt === "learning" || (packSt === "new" && packFirst));
   const holdPack = (packSt === "new") && sug && (sug.busy || (!sug.busy && !packFirst));
   if (holdTable) tasks.push({ done: true, title: `Learn: ×${sug.f} waits for its turn`, sub: `One new thing at a time: ×${sug.f} starts when the learn pack is ✅ known.` });
@@ -783,13 +792,13 @@ function buildPlan() {
   const pctToday = pctQsToday();
   tasks.push(pctToday >= PCT_DAILY
     ? { done: true, title: `Percentages: ${pctToday}/${PCT_DAILY} questions`, sub: "Done for today" }
-    : { done: false, title: `Percentages: ${pctToday}/${PCT_DAILY} questions`, sub: "~3 min | \"what % is it?\" and \"how much is X%?\" | goal: 8/10 right", pct: pctToday / PCT_DAILY, left: PCT_DAILY - pctToday, run: { mode: "pct" }, btn: "Percentages (10 questions)" });
+    : { done: false, title: `Percentages: ${pctToday}/${PCT_DAILY} questions`, sub: `~${Math.ceil((PCT_DAILY - pctToday) / 10) * 3} min | 2 rounds of 10 | "what % is it?" and "how much is X%?" | goal: 8/10 right`, pct: pctToday / PCT_DAILY, left: PCT_DAILY - pctToday, run: { mode: "pct" }, btn: `Percentages (${PCT_DAILY - pctToday > 10 ? "round 1 of 2" : "round 2 of 2"})` });
 
   // 4) ONLINE TEST — 10 numerical questions in BCG's Assessio style
   const testToday = testQsToday();
   tasks.push(testToday >= TEST_DAILY
     ? { done: true, title: `Online test: ${testToday}/${TEST_DAILY} questions`, sub: "Done for today" }
-    : { done: false, title: `Online test: ${testToday}/${TEST_DAILY} questions`, sub: "~4 min | numerical questions like your BCG test | ~20s each, 5 options", pct: testToday / TEST_DAILY, left: TEST_DAILY - testToday, run: { mode: "test" }, btn: "Online test (10 questions)" });
+    : { done: false, title: `Online test: ${testToday}/${TEST_DAILY} questions`, sub: "~7 min | numbers, words, logic, letters, pictures | ~20s each, 5 options", pct: testToday / TEST_DAILY, left: TEST_DAILY - testToday, run: { mode: "test" }, btn: "Online test (20 questions)" });
 
   // 5) EXHIBIT SUMS — one round of 10 exhibit rows (rough totals)
   const rowsToday = sumsRowsToday();
@@ -801,7 +810,7 @@ function buildPlan() {
   tasks.push(weakTask);
   return tasks;
 }
-const SUMS_DAILY = 10, PCT_DAILY = 10, TEST_DAILY = 10;
+const SUMS_DAILY = 10, PCT_DAILY = 20, TEST_DAILY = 20;
 function testQsToday() {
   const today = dayKey(new Date());
   return ((store.test && store.test.rounds) || []).filter(r => dayKey(new Date(r.date)) === today).reduce((a, r) => a + r.n, 0);
@@ -2019,6 +2028,7 @@ window.onload = function () {
     if (!store.packs.rounds) store.packs.rounds = [];
     if (!store.packs.step1) store.packs.step1 = {};
     if (!store.packs.passed) store.packs.passed = {};
+    if (!store.packs.known) store.packs.known = {};
     return store.packs;
   }
 
@@ -2170,7 +2180,12 @@ window.onload = function () {
     let lv = 0; for (let i = 0; i < N_CARDS; i++) lv += cardLevel(p, i);
     return (step1Passed(p) || data().step1[p] ? 0.1 : 0) + 0.9 * lv / (3 * N_CARDS);
   }
-  function packKnown(p) { return packProgress(p) >= 0.9; }   // the same number the bar shows: 90% = ✅ known = next pack opens
+  function packKnown(p) {                                // 90% on the bar = ✅ known = next pack opens, and it stays known
+    const d = data();
+    if (d.known[p]) return true;
+    if (packProgress(p) >= 0.9) { d.known[p] = true; return true; }
+    return false;
+  }
   function unlocked(idx) {
     if (idx === 0) return typeof tableStatus === "function" && tableStatus(50) === "known";
     return packKnown(PACKS[idx - 1].id);
@@ -2367,7 +2382,7 @@ window.onload = function () {
 // Each template: make() → { type, q, ans (string), opts [5 strings], fast, trap, move }
 // =====================================================================
 (function () {
-  const ROUND_LEN = 10, PACE = 20;
+  const ROUND_LEN = 20, PACE = 20;
   let tg = null, tTimer = null;
   const el = id => document.getElementById(id);
   const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -2562,19 +2577,410 @@ window.onload = function () {
         move: `Learn the cubes by heart: 8, 27, 64, 125, 216, 343, 512, 729, 1,000. Then it's instant.` };
     }
   };
+  // =====================================================================
+  // THE OTHER 5 FAMILIES of the Assessio test (verbal, logic, letters/spatial, odd one out, pictures)
+  // Real items from her two simulations are in the banks (marked "real"), plus new ones on the same patterns.
+  // =====================================================================
+  const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+  const opts5 = (ans, others, spare = []) => {               // answer + 4 different wrong options (spares top up if needed)
+    const out = [ans];
+    for (const o of [...shuffle(others), ...shuffle(spare)]) if (out.length < 5 && o != null && !out.includes(o)) out.push(o);
+    return shuffle(out);
+  };
+  const bankQ = (type, bank, render) => { const it = pick(bank); return Object.assign({ type }, render(it)); };
+  const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const ord = n => n + (n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th");
+  // numeric options: the answer + traps, topped up with near misses so there are always 5 different ones
+  const numOpts = (a, traps) => { const out = [String(a)]; for (const t of [...traps, a + 1, a - 1, a + 2, a + 5, a - 5, a + 11]) { const v = String(t); if (out.length < 5 && t > 0 && !out.includes(v)) out.push(v); } return shuffle(out); };
+
+  // ---------- VERBAL ----------
+  const OPPOSITES = [
+    ["reluctant", "eager", ["dominant", "easy", "repulsive", "repressed"]],              // real
+    ["equivalent", "disparate", ["parallel", "alternative", "multicultural", "counterpart"]], // real
+    ["tractable", "stubborn", ["dominant", "repressed", "easy", "repulsive"]],           // real
+    ["futile", "fruitful", ["important", "wasted", "useless", "beautiful"]],             // real
+    ["scarce", "abundant", ["rare", "empty", "costly", "small"]],
+    ["transparent", "opaque", ["clear", "shiny", "honest", "thin"]],
+    ["temporary", "permanent", ["brief", "modern", "fragile", "recent"]],
+    ["frugal", "wasteful", ["poor", "careful", "simple", "cheap"]],
+    ["ambiguous", "clear", ["vague", "double", "hidden", "complex"]],
+    ["humble", "arrogant", ["modest", "poor", "quiet", "shy"]],
+    ["benevolent", "malicious", ["kind", "generous", "tired", "wealthy"]],
+    ["candid", "evasive", ["honest", "open", "direct", "polite"]]
+  ];
+  const SYNONYMS = [
+    ["Which of the following has the same meaning as the word <b>bureaucracy</b>?", "officialdom", ["clerical work", "monarchy", "organisation", "democracy"]], // real
+    ["Which of these words is <b>not</b> a synonym for <b>discrepancy</b>?", "discussion", ["incongruence", "deviation", "divergence", "difference"]],          // real
+    ["Which of the following has the same meaning as the word <b>meticulous</b>?", "thorough", ["quick", "nervous", "generous", "rough"]],
+    ["Which of the following has the same meaning as the word <b>obsolete</b>?", "outdated", ["rare", "broken", "expensive", "modern"]],
+    ["Which of the following has the same meaning as the word <b>prudent</b>?", "cautious", ["proud", "reckless", "quick", "rude"]],
+    ["Which of the following has the same meaning as the word <b>ubiquitous</b>?", "everywhere", ["rare", "unique", "hidden", "ancient"]],
+    ["Which of these words is <b>not</b> a synonym for <b>begin</b>?", "conclude", ["start", "commence", "initiate", "launch"]],
+    ["Which of these words is <b>not</b> a synonym for <b>happy</b>?", "anxious", ["glad", "cheerful", "content", "joyful"]],
+    ["Which of these words is <b>not</b> a synonym for <b>big</b>?", "slender", ["huge", "large", "vast", "enormous"]]
+  ];
+  const ANALOGIES = [
+    ["Thunder relates to lightning as warmth relates to…?", "sun", ["cold", "summer", "clothes", "love"], "Thunder is caused by lightning; warmth is caused by the sun."],       // real
+    ["Water relates to fish as air relates to…?", "birds", ["plants", "dogs", "people", "fire"], "Fish move through water; birds move through air."],                     // real
+    ["A house relates to a door as … relates to a gate.", "garden", ["cellar", "window", "hedge", "handle"], "You enter a house through a door; you enter a garden through a gate."], // real
+    ["A book relates to a library as a painting relates to…?", "museum", ["artist", "frame", "colour", "wall"], "Books are kept in a library; paintings in a museum."],
+    ["A foot relates to a shoe as a hand relates to…?", "glove", ["finger", "ring", "arm", "sock"], "A shoe covers a foot; a glove covers a hand."],
+    ["A teacher relates to a school as a doctor relates to…?", "hospital", ["patient", "medicine", "nurse", "illness"], "Where each one works."],
+    ["A bird relates to a nest as a bee relates to…?", "hive", ["honey", "flower", "sting", "wax"], "The home of each animal."],
+    ["A pen relates to writing as a knife relates to…?", "cutting", ["fork", "sharp", "kitchen", "steel"], "What the tool is used for."],
+    ["A puppy relates to a dog as a kitten relates to…?", "cat", ["mouse", "milk", "fur", "pet"], "The young animal and the adult."]
+  ];
+  const ALWAYS = [
+    ["A flag always has…?", "length", ["a pattern", "a flagpole", "stars", "stitches"]],     // real
+    ["A bicycle always has…?", "wheels", ["a frame", "pedals", "a chain", "handlebars"]],      // real
+    ["A road always has…?", "a middle", ["signs", "ditches", "asphalt", "a verge"]],           // real
+    ["A book always has…?", "pages", ["a cover picture", "chapters", "an author photo", "an index"]],
+    ["A shoe always has…?", "a sole", ["laces", "a heel", "leather", "a logo"]],
+    ["A house always has…?", "walls", ["a garden", "a garage", "a chimney", "a balcony"]],
+    ["A song always has…?", "sound", ["lyrics", "a guitar", "a chorus", "a singer"]],
+    ["A tree always has…?", "roots", ["leaves", "fruit", "flowers", "a nest"]]
+  ];
+  const FREQ_OPTS = ["always", "usually", "sometimes", "seldom", "never"];
+  const FREQ = [
+    ["A book … has text.", "usually", "Most books have text, but picture books exist, so not <b>always</b>."],                       // real
+    ["A dog … gives birth to multiple puppies.", "sometimes", "Male dogs never do, many females do: across all dogs that is <b>sometimes</b>."], // real
+    ["A triangle … has three sides.", "always", "That is the definition of a triangle."],
+    ["A fish … climbs trees.", "never", "Fish live in water."],
+    ["It … snows in the Sahara.", "seldom", "It has happened, but very rarely."],
+    ["A car … has four wheels.", "usually", "Most cars do, but three-wheel cars exist."]
+  ];
+  const GRAMMAR = [
+    ["Which of the following words is a conjunction?", "if", ["around", "at", "together", "available"], "A conjunction joins two parts of a sentence: <i>if</i>, <i>and</i>, <i>but</i>, <i>because</i>."], // real
+    ["Which of the following is not a grammatical term?", "genitive clause", ["adverb", "adjective", "common gender", "subject"], "Genitive is a <b>case</b>, not a clause. The other four are standard terms."],     // real
+    ["Which of the following words is a preposition?", "under", ["quickly", "happy", "run", "because"], "A preposition shows place or time: under, on, at, before."],
+    ["Which of the following words is a verb?", "swim", ["beautiful", "slowly", "table", "and"], "A verb is an action: swim."],
+    ["Which of the following words is an adverb?", "quickly", ["quick", "quickness", "quicken", "quicker"], "Adverbs often end in -ly and describe how: quickly."],
+    ["Which of the following words is a pronoun?", "she", ["sheet", "shell", "shelf", "sharp"], "A pronoun replaces a noun: she, he, they."]
+  ];
+  const SAYINGS = [
+    ["The statement that <b>all good things come to those who wait</b> is…?", "possible", ["political", "false", "trivial", "good"], "A saying is neither proven true nor false: it is <b>possible</b>."], // real
+    ["If the first saying is true, then the second is…?<br>1. Silence is golden.<br>2. Speech is silver.", "uncertain", ["false", "true", "impossible", "proven"], "The first saying tells you nothing about the second: <b>uncertain</b>."], // real
+    ["The statement that <b>the early bird catches the worm</b> is…?", "possible", ["false", "scientific", "trivial", "certain"], "Sayings are possible, never certain."]
+  ];
+  const ENCY = [
+    ["Marseille", "Monaco", "Mallorca", "Malibu", "Marshall Islands"],   // real
+    ["loss", "lottery", "looting", "lotion", "lotus flower"],             // real
+    ["Barcelona", "Bari", "Bergen", "Basel", "Bangkok"],
+    ["marble", "march", "margin", "marine", "market"],
+    ["Stockholm", "Stuttgart", "Strasbourg", "Stavanger", "St Gallen"],
+    ["patent", "patience", "patio", "patrol", "pattern"]
+  ];
+  const cmpWords = (a, b) => a.toLowerCase().replace(/[^a-z]/g, "").localeCompare(b.toLowerCase().replace(/[^a-z]/g, ""));
+
+  Object.assign(T, {
+    vOpposite() { return bankQ("Opposite word", OPPOSITES, ([w, a, d]) => ({ q: `What is the opposite of <b>${w}</b>?`, ans: a, opts: opts5(a, d),
+      fast: `<b>${w}</b> ↔ <b>${a}</b>.`, trap: `Options with a similar feel (or a synonym of ${w}) are placed on purpose. Look for the word that flips the meaning.`,
+      move: `Say "${w} means …", then pick the option that means the reverse. If you don't know a word, cross out the ones you know are wrong.` })); },
+    vSynonym() { return bankQ("Same meaning", SYNONYMS, ([q, a, d]) => ({ q, ans: a, opts: opts5(a, d),
+      fast: `Answer: <b>${a}</b>.`, trap: q.includes("not") ? `Read carefully: the question asks which is <b>not</b> a synonym.` : `Words from the same topic (but a different meaning) are the traps.`,
+      move: `Put each option into one short sentence instead of the word. The one that keeps the meaning wins.` })); },
+    vAnalogy() { return bankQ("Word analogy", ANALOGIES, ([q, a, d, why]) => ({ q, ans: a, opts: opts5(a, d),
+      fast: `${why} → <b>${a}</b>.`, trap: `Options linked to the second word by topic, not by the same relation, are the traps.`,
+      move: `Say the relation as a sentence first ("A is caused by B"), then apply the exact same sentence to the second pair.` })); },
+    vAlways() { return bankQ("Always has", ALWAYS, ([q, a, d]) => ({ q, ans: a, opts: opts5(a, d),
+      fast: `Only <b>${a}</b> is true for every single one.`, trap: `The other options are common, but you can picture one without them.`,
+      move: `For each option ask: "Can I picture one <b>without</b> it?" If yes, cross it out.` })); },
+    vFrequency() { return bankQ("How often", FREQ, ([q, a, why]) => ({ q, ans: a, opts: shuffle(FREQ_OPTS),
+      fast: `${why} → <b>${a}</b>.`, trap: `"Always" and "never" are only right when there is no exception at all.`,
+      move: `First ask: is there any exception? If yes, it's not always/never.` })); },
+    vGrammar() { return bankQ("Grammar", GRAMMAR, ([q, a, d, why]) => ({ q, ans: a, opts: opts5(a, d),
+      fast: `${why}`, trap: `Words from the same family (quick, quickly, quickness) look alike but play different roles.`, move: `Put the word in a short sentence and see what job it does.` })); },
+    vSaying() { return bankQ("Sayings", SAYINGS, ([q, a, d, why]) => ({ q, ans: a, opts: opts5(a, d),
+      fast: `${why}`, trap: `Your own opinion ("it's good", "it's true") is the trap. Judge only what can be proven.`, move: `Sayings are always <b>possible</b> or <b>uncertain</b>, never proven.` })); },
+    vEncyclopedia() {
+      const set = pick(ENCY), last = Math.random() < 0.5, sorted = [...set].sort(cmpWords), a = last ? sorted[4] : sorted[0];
+      return { type: "Alphabetical order", q: `Which of these words appears <b>${last ? "last" : "first"}</b> in an encyclopaedia?`, ans: a, opts: shuffle(set),
+        fast: `Alphabetical order: ${sorted.join(", ")} → <b>${a}</b>.`, trap: `Compare letter by letter; spaces don't count. Don't stop at the first letters that match.`,
+        move: `Find the first letter where the words differ, compare only that column.` };
+    }
+  });
+
+  // ---------- LOGIC (solved by trying every possible order, so the answer is always exact) ----------
+  const NAMES = ["Anna", "John", "Lucy", "Peter", "Kate", "Mark", "Linda", "Dave", "Maria", "Paul", "Sara", "Tom"];
+  function perms(a) { if (a.length <= 1) return [a]; return a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p])); }
+  function judge(people, premises, concl) {           // premises/concl: functions of an order (array, index = rank)
+    const ok = perms(people).filter(o => premises.every(f => f(o)));
+    const t = ok.filter(concl).length;
+    return t === ok.length ? "true" : t === 0 ? "false" : "possible";
+  }
+  const LOGIC_REAL = [
+    { st: ["Lynn is older than John.", "Lucy is younger than Margaret, who is older than Lynn.", "John is younger than Margaret."], a: "true", why: "Margaret > Lynn > John, so John is younger than Margaret." },
+    { st: ["Linda is younger than Andrew.", "Anne is older than Linda.", "Anne is older than Andrew."], a: "possible", why: "Andrew and Anne are both older than Linda, but nothing compares Anne with Andrew." },
+    { st: ["John is older than Peter.", "Kate is older than Anne, who is older than John.", "Peter is younger than Kate."], a: "true", why: "Kate > Anne > John > Peter." },
+    { st: ["Life is sometimes easier when you smile.", "Joan always smiles.", "Joan's life is easy."], a: "possible", why: "\"Sometimes easier\" does not mean always easy: it is only <b>possible</b>." },
+    { st: ["You must nourish the ideals which you support.", "Mark eats.", "Mark might have ideals."], a: "true", why: "Eating has nothing to do with ideals, but \"might have\" can't be ruled out: it is <b>true</b> that he might." }
+  ];
+  Object.assign(T, {
+    lAge() {
+      if (Math.random() < 0.35) { const r = pick(LOGIC_REAL); return { type: "True, false or possible", q: `If the first two statements are true, then the third one is…?<br>1. ${r.st[0]}<br>2. ${r.st[1]}<br>3. ${r.st[2]}`,
+        ans: r.a, opts: shuffle(["true", "false", "possible", "impossible to say", "unlikely"]),
+        fast: r.why, trap: `Use only what is written. Your real-world sense is the trap.`, move: `Draw a line: oldest on the left, youngest on the right. Place each name.` }; }
+      const ppl = shuffle(NAMES).slice(0, 4), [A, B, C, D] = ppl, rk = (o, x) => o.indexOf(x);     // index 0 = oldest
+      const older = (x, y) => o => rk(o, x) < rk(o, y);
+      const s1 = [older(A, B), `${A} is older than ${B}.`, [A + ">" + B]], s2 = pick([[o => older(C, A)(o) && older(D, C)(o), `${C} is older than ${A}, and ${D} is older than ${C}.`, [C + ">" + A, D + ">" + C]],
+        [o => older(B, C)(o), `${C} is younger than ${B}.`, [B + ">" + C]], [o => older(C, B)(o), `${C} is older than ${B}.`, [C + ">" + B]]]);
+      const said = [...s1[2], ...s2[2]];                     // never ask about a pair the statements already state
+      const cands = [[older(D, B), `${B} is younger than ${D}.`, D + ">" + B], [older(C, A), `${C} is older than ${A}.`, C + ">" + A], [older(B, C), `${B} is older than ${C}.`, B + ">" + C], [older(A, C), `${A} is older than ${C}.`, A + ">" + C]]
+        .filter(x => !said.includes(x[2]) && !said.includes(x[2].split(">").reverse().join(">")));
+      const c = pick(cands), people = s2[1].includes(D) || c[1].includes(D) ? ppl : ppl.slice(0, 3);
+      const a = judge(people, [s1[0], s2[0]], c[0]);
+      return { type: "True, false or possible", q: `If the first two statements are true, then the third one is…?<br>1. ${s1[1]}<br>2. ${s2[1]}<br>3. ${c[1]}`,
+        ans: a, opts: ["true", "false", "possible", "impossible to say", "unlikely"].sort(() => Math.random() - 0.5),
+        fast: `Line them up from oldest to youngest using only statements 1 and 2. ${a === "possible" ? "The two people in statement 3 are never compared directly, so it could go either way: <b>possible</b>." : a === "true" ? "Every order that fits 1 and 2 also fits 3: <b>true</b>." : "No order that fits 1 and 2 fits 3: <b>false</b>."}`,
+        trap: `"Possible" is the most-missed answer: if the two people are never linked by a chain, you can't say true or false.`,
+        move: `Write initials on a line (oldest left). If you can draw an unbroken chain between the two people in statement 3, it's true or false; if not, possible.` };
+    },
+    lPosition() {
+      if (Math.random() < 0.3) return { type: "Positions in a row", q: `If the first three statements are true, then the fourth is…?<br>1. Dave stands to the right of Peter.<br>2. Linda stands to the right of Dave.<br>3. Andrew is the third person from the left.<br>4. Andrew stands to the right of Linda.`,
+        ans: "false", opts: ["true", "false", "possible", "impossible to say", "unlikely"].sort(() => Math.random() - 0.5),
+        fast: `Peter, Dave, Linda are in that order, so Linda is at least 3rd from the left. Andrew is 3rd, so he can't be to the right of Linda: <b>false</b>.`,
+        trap: `"To the right of" means anywhere to the right, not right next to.`, move: `Draw 4 boxes and place the fixed position first (Andrew 3rd).` };   // real
+      const ppl = shuffle(NAMES).slice(0, 4), [A, B, C, D] = ppl, pos = (o, x) => o.indexOf(x);    // index 0 = far left
+      const right = (x, y) => o => pos(o, x) > pos(o, y), nth = (x, n) => o => pos(o, x) === n - 1;
+      const n = rnd(1, 4), prem = [[right(B, A), `${B} stands to the right of ${A}.`], [right(C, B), `${C} stands to the right of ${B}.`], [nth(D, n), `${D} is the ${["first", "second", "third", "fourth"][n - 1]} person from the left.`]];
+      const c = pick([[right(D, C), `${D} stands to the right of ${C}.`], [right(A, D), `${A} stands to the right of ${D}.`], [right(D, A), `${D} stands to the right of ${A}.`]]);
+      const a = judge(ppl, prem.map(p => p[0]), c[0]);
+      if (perms(ppl).filter(o => prem.every(p => p[0](o))).length === 0) return T.lPosition();
+      return { type: "Positions in a row", q: `If the first three statements are true, then the fourth is…?<br>1. ${prem[0][1]}<br>2. ${prem[1][1]}<br>3. ${prem[2][1]}<br>4. ${c[1]}`,
+        ans: a, opts: ["true", "false", "possible", "impossible to say", "unlikely"].sort(() => Math.random() - 0.5),
+        fast: `${A} → ${B} → ${C} keep that order left to right, and ${D} sits in place ${n}. Try every way to fit them: 4 is <b>${a}</b> ${a === "possible" ? "(it fits some orders, not others)" : a === "true" ? "(it fits every order)" : "(it fits none)"}.`,
+        trap: `"To the right of" means anywhere to the right, not right next to.`, move: `Draw 4 boxes, put the fixed person first, then slide the others in order.` };
+    }
+  });
+
+  // ---------- LETTERS, SPATIAL, NUMBER SERIES, ODD ONE OUT ----------
+  const POS_WORDS = ["INCOMPETENT", "COMPETENT", "STADIUM", "OBJECT", "SUBJECT", "REDHEAD", "SECURE", "RECORDER", "HEDGEHOG", "CANDLE", "RECEIVE", "ORCHID", "PICNIC", "SECONDS"];   // each has exactly one letter in its alphabet position
+  const PROVERBS = ["PEOPLE WHO LIVE IN GLASS HOUSES SHOULDN'T THROW STONES", "DON'T COUNT YOUR CHICKENS BEFORE THEY HATCH", "THE EARLY BIRD CATCHES THE WORM",
+    "ACTIONS SPEAK LOUDER THAN WORDS", "WHERE THERE IS SMOKE THERE IS FIRE", "EVERY CLOUD HAS A SILVER LINING", "ALL THAT GLITTERS IS NOT GOLD"];
+  const CITIES = ["TORONTO", "BEIJING", "PARIS", "FLORENCE", "MADRID", "LISBON", "VIENNA", "PRAGUE", "OSLO", "DUBLIN", "WARSAW", "ATHENS", "BERLIN", "LONDON", "MOSCOW", "SYDNEY", "CAIRO", "SEOUL"];
+  const scramble = w => { let s; do { s = shuffle(w.toLowerCase().split("")).join(""); } while (s === w.toLowerCase()); return s; };
+  const sortL = w => w.toUpperCase().split("").sort().join("");
+  const ODD = [
+    [["kitchen", "cutlery", "plate", "menu card"], "waiter", "The waiter is a person; the rest are things in a restaurant."],        // real
+    [["brick wall", "railing", "board fence", "fence"], "drywall", "A drywall is inside a building; the rest mark an outside boundary."], // real
+    [["apple", "banana", "cherry", "plum"], "carrot", "A carrot is a vegetable; the rest are fruit."],
+    [["violin", "guitar", "cello", "harp"], "flute", "The flute is blown; the rest have strings."],
+    [["Paris", "Rome", "Madrid", "Berlin"], "Sydney", "Sydney is not a capital city."],
+    [["copper", "iron", "silver", "gold"], "wood", "Wood is not a metal."],
+    [["hour", "minute", "second", "day"], "metre", "A metre measures length, the rest measure time."],
+    [["eagle", "sparrow", "owl", "crow"], "bat", "A bat is a mammal, the rest are birds."],
+    [["shark", "salmon", "tuna", "cod"], "dolphin", "A dolphin is a mammal, the rest are fish."]
+  ];
+  const ODD_PAIRS = [[["black - white", "high - low", "thick - thin", "sweet - sour"], "happy - cheerful"], [["big - small", "fast - slow", "hot - cold", "open - closed"], "begin - start"]]; // first one real
+  Object.assign(T, {
+    sMidway() {
+      if (Math.random() < 0.5) {
+        let a, b; do { a = rnd(0, 19); b = a + 2 * rnd(2, 4); } while (b > 25);
+        const m = ABC[(a + b) / 2];
+        return { type: "Letter puzzle", q: `Which letter comes midway between <b>${ABC[a]}</b> and <b>${ABC[b]}</b> in the alphabet?`, ans: m,
+          opts: opts5(m, [ABC[(a + b) / 2 - 1], ABC[(a + b) / 2 + 1], ABC[(a + b) / 2 + 2], ABC[(a + b) / 2 - 2]].filter(Boolean), ABC.split("")),
+          fast: `${ABC[a]} = ${a + 1}, ${ABC[b]} = ${b + 1} → middle = (${a + 1} + ${b + 1}) / 2 = ${(a + b) / 2 + 1} = <b>${m}</b>.`,
+          trap: `Counting on your fingers from one end makes off-by-one slips. Use the numbers.`, move: `Know the anchors: E = 5, J = 10, O = 15, T = 20.` };
+      }
+      let x, y, r, l; do { x = rnd(1, 12); y = x + 2 * rnd(2, 5); r = rnd(1, 3); l = rnd(2, 4); } while (y > 25 || (x + y) / 2 + r - l < 1);
+      const mid = (x + y) / 2, fin = mid + r - l, a = ABC[fin - 1];
+      return { type: "Letter puzzle", q: `Which letter of the alphabet is the ${["", "1st", "2nd", "3rd", "4th"][l]} to the left of the letter that is ${["", "one letter", "two letters", "three letters"][r]} to the right of the letter that is midway between the ${ord(x)} and ${ord(y)} letters of the alphabet?`, ans: a,
+        opts: opts5(a, [ABC[fin], ABC[fin - 2], ABC[fin + 1], ABC[fin - 3], ABC[mid - 1]].filter(Boolean), ABC.split("")),
+        fast: `Work from the <b>end</b> of the sentence: midway = (${x} + ${y}) / 2 = ${mid} (${ABC[mid - 1]}) → ${r} right = ${mid + r} (${ABC[mid + r - 1]}) → ${l} left = ${fin} = <b>${a}</b>.`,
+        trap: `Reading from the start of the sentence. The puzzle is built backwards.`, move: `Turn letters into numbers, do + and −, turn back into a letter once at the end.` };
+    },
+    sWordPos() {
+      const ok = POS_WORDS.map(w => ({ w, hits: [...w].filter((ch, i) => ABC.indexOf(ch) === i) })).filter(x => new Set(x.hits).size === 1 && x.hits.length >= 1);
+      const it = pick(ok), a = it.hits[0], others = [...new Set(it.w.split("").filter(c => c !== a))];
+      return { type: "Letter puzzle", q: `Which letter of the word <b>${it.w}</b> is in the same position in the word (counting from the beginning) as in the alphabet?`, ans: a, opts: opts5(a, others, ABC.slice(0, 8).split("")),
+        fast: `Check letter by letter: position 1 must be A, 2 B, 3 C, 4 D… In ${it.w}, <b>${a}</b> is letter ${ABC.indexOf(a) + 1} of the word and of the alphabet.`,
+        trap: `Late letters in the alphabet (like T = 20) can't match in a short word. Don't waste time on them.`, move: `Only check the first ~8 letters of the word, and only letters A to H.` };
+    },
+    sProverb() {
+      const p = pick(PROVERBS), words = p.split(" "), k = rnd(2, Math.min(5, words.length)), a = words[k - 1][0];
+      const others = [...new Set(words.map(w => w[0]).filter(c => c !== a))];
+      return { type: "Proverb order", q: `If the following words are arranged into a known proverb, which letter will word number ${k} start with?<br><b>${shuffle(words).join(" ")}</b>`, ans: a, opts: opts5(a, others.length >= 4 ? others : others.concat(["Q", "Z", "X", "V"])),
+        fast: `The proverb: "${p.toLowerCase()}". Word ${k} is "${words[k - 1].toLowerCase()}" → <b>${a}</b>.`,
+        trap: `Counting the jumbled words instead of the sentence.`, move: `Find the first word (often a capital-like opener: PEOPLE, DON'T, THE, ALL), then build forward.` };
+    },
+    sAnagram() {
+      const four = shuffle(CITIES).slice(0, 5), real = four.slice(0, 4), base = four[4];
+      let fake; do { const i = rnd(0, base.length - 1); fake = base.slice(0, i) + pick("BDGKMPTVZ") + base.slice(i + 1); } while (CITIES.some(c => sortL(c) === sortL(fake)) || fake === base);
+      const a = scramble(fake);
+      return { type: "Anagram", q: `Which set of letters <b>cannot</b> be rearranged to form the name of a city?`, ans: a, opts: shuffle([a, ...real.map(scramble)]),
+        fast: `The others are ${real.map(c => c[0] + c.slice(1).toLowerCase()).join(", ")}. "${a}" is close to ${base[0] + base.slice(1).toLowerCase()} but one letter is wrong.`,
+        trap: `One letter is swapped, so it looks almost right.`, move: `Look for the capital-city shape first (start and end letters), then check letter counts.` };
+    },
+    sRotate() {
+      if (Math.random() < 0.5) {   // square
+        const C = ["upper left", "upper right", "lower right", "lower left"];      // clockwise order
+        let at = { A: 0, B: 1, C: 2, D: 3 }; const L = "ABCD";
+        const [x, y] = shuffle(L.split("")).slice(0, 2), k = rnd(1, 3), dir = pick(["clockwise", "counterclockwise"]), who = pick(L.split(""));
+        [at[x], at[y]] = [at[y], at[x]];
+        for (const ch of L) at[ch] = (at[ch] + (dir === "clockwise" ? k : 4 - k)) % 4;
+        const a = `In the ${C[at[who]]} corner`;
+        return { type: "Rotation", q: `You have a square with the corners A, B, C and D. A is in the top left corner, B in the top right, C in the bottom right and D in the bottom left. You swap ${x} and ${y}, and then rotate the square ${dir} ${k} corner${k > 1 ? "s" : ""}. Where is ${who} now?`, ans: a,
+          opts: shuffle(C.map(c => `In the ${c} corner`).concat(["In the middle"])),
+          fast: `After the swap, ${who} is ${C[(at[who] - (dir === "clockwise" ? k : 4 - k) + 8) % 4]}. ${dir === "counterclockwise" && k === 3 ? "3 corners counterclockwise = 1 corner clockwise. " : ""}Move it ${k} step${k > 1 ? "s" : ""} ${dir} → <b>${C[at[who]]}</b>.`,
+          trap: `Rotating the letters you swapped twice, or turning the wrong way.`, move: `Follow only the letter they ask about. 3 steps one way = 1 step the other way.` };
+      }
+      const C = ["top", "right", "left"];                                        // clockwise: top → right → left → top
+      let at = { A: 0, B: 1, C: 2 };
+      const [x, y] = shuffle(["A", "B", "C"]).slice(0, 2), [u, v] = shuffle(["A", "B", "C"]).slice(0, 2), ask = pick(C);
+      [at[x], at[y]] = [at[y], at[x]];
+      for (const ch of "ABC") at[ch] = (at[ch] + 1) % 3;
+      [at[u], at[v]] = [at[v], at[u]];
+      const a = "ABC".split("").find(ch => C[at[ch]] === ask);
+      return { type: "Rotation", q: `Imagine a triangle with the corners A, B and C: A at the top, B on the right, C on the left. Swap ${x} and ${y}, then rotate the triangle clockwise until the next corner is at the top. Then swap ${u} and ${v}. Which letter is now ${ask === "top" ? "at the top" : "on the " + ask}?`, ans: a,
+        opts: ["A", "B", "C", "none of them", "it depends"].sort(() => Math.random() - 0.5),
+        fast: `Draw it: after each step write the 3 letters again (top, right, left). The ${ask} corner ends with <b>${a}</b>.`,
+        trap: `Doing the steps in your head. Each step changes all three corners.`, move: `Write 3 letters in a row (top, right, left) and rewrite after every step: 10 seconds.` };
+    },
+    sSeries() {
+      const kind = rnd(0, 3); let seq, a, rule;
+      if (kind === 0) { const s = rnd(3, 40), d = rnd(3, 13); seq = [0, 1, 2, 3, 4].map(i => s + i * d); rule = `+${d} each time`; }
+      else if (kind === 1) { const s = rnd(2, 6); seq = [s]; for (let i = 1; i < 5; i++) seq.push(seq[i - 1] * 2 + 1); rule = "× 2, then + 1"; }
+      else if (kind === 2) { const s = rnd(2, 20), d = rnd(1, 4); seq = [s]; for (let i = 1; i < 5; i++) seq.push(seq[i - 1] + d * i); rule = `the jump grows: +${d}, +${2 * d}, +${3 * d}, +${4 * d}`; }
+      else { const s = rnd(60, 99), p = rnd(4, 9), m = rnd(2, 5); seq = [s]; for (let i = 1; i < 5; i++) seq.push(seq[i - 1] + (i % 2 ? -p : m)); rule = `alternates −${p}, +${m}`; }
+      const miss = rnd(1, 4); a = seq[miss];
+      const shown = seq.map((x, i) => i === miss ? "…" : x).join("   ");
+      return { type: "Number series", q: `Which missing number should be inserted?<br><b>${shown}</b>`, ans: String(a),
+        opts: numOpts(a, shuffle([a + 1, a - 1, a + 2, a - 2, a + 10, a - 3])),
+        fast: `Rule: ${rule} → the missing number is <b>${a}</b>.`, trap: `Checking only the left neighbour. The rule must work for the whole row.`,
+        move: `Write the jumps between the numbers under the row. The pattern of jumps shows the rule.` };
+    },
+    oWords() {
+      if (Math.random() < 0.3) { const [same, a] = pick(ODD_PAIRS);
+        return { type: "Odd one out", q: `Which pair of words differs the most from the others?`, ans: a, opts: shuffle([a, ...same]),
+          fast: `The other pairs are opposites; <b>${a}</b> means the same thing.`, trap: `Looking at single words instead of the link inside each pair.`, move: `Name the link inside each pair: "opposite", "opposite", "same"…` }; }
+      const [same, a, why] = pick(ODD);
+      return { type: "Odd one out", q: `Which item differs the most from the others?`, ans: a, opts: shuffle([a, ...same]),
+        fast: `${why}`, trap: `Several small differences exist. Look for the one big group the other four share.`, move: `Name the group of 4 in one word (fruit, metals, birds…).` };
+    }
+  });
+
+  // ---------- PICTURES (drawn fresh each time) ----------
+  const SVG = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" style="max-width:100%">${inner}</svg>`;
+  const shapePath = (kind, cx, cy, r, fill) => {
+    const st = `stroke="#222" stroke-width="2" fill="${fill}"`;
+    if (kind === "circle") return `<circle cx="${cx}" cy="${cy}" r="${r}" ${st}/>`;
+    const n = { triangle: 3, square: 4, pentagon: 5, hexagon: 6, heptagon: 7 }[kind], rot = kind === "square" ? Math.PI / 4 : -Math.PI / 2;
+    const pts = [...Array(n)].map((_, i) => `${(cx + r * Math.cos(rot + 2 * Math.PI * i / n)).toFixed(1)},${(cy + r * Math.sin(rot + 2 * Math.PI * i / n)).toFixed(1)}`).join(" ");
+    return `<polygon points="${pts}" ${st}/>`;
+  };
+  const FILLS = { empty: "#fff", full: "#222", grey: "#aaa" };
+  const dotsAt = (cx, cy, n, r = 3) => [...Array(n)].map((_, i) => `<circle cx="${cx - (n - 1) * 4.5 + i * 9}" cy="${cy}" r="${r}" fill="#222"/>`).join("");
+  const nAng = a => ((a % 360) + 360) % 360;
+  const arrow = (angle, cx = 30, cy = 30, extra = "") => `<g transform="rotate(${nAng(angle)} ${cx} ${cy})"><line x1="${cx}" y1="${cy + 18}" x2="${cx}" y2="${cy - 16}" stroke="#222" stroke-width="3"/><polygon points="${cx},${cy - 22} ${cx - 7},${cy - 10} ${cx + 7},${cy - 10}" fill="#222"/>${extra}</g>`;
+  const OPT = inner => SVG(60, 60, `<rect x="1" y="1" width="58" height="58" fill="#fff" stroke="#ddd"/>${inner}`);
+  const picQ = o => Object.assign({ pic: true }, o);
+
+  Object.assign(T, {
+    pVenn() {   // 3 overlapping circles, numbers in zones; sum of numbers in exactly k shapes
+      const Z = { a: [[38, 52]], b: [[122, 52]], c: [[80, 128]], ab: [[80, 46]], ac: [[56, 92]], bc: [[104, 92]], abc: [[80, 78]] };
+      const vals = {}; let pool = shuffle([...Array(24)].map((_, i) => i + 2));
+      for (const z in Z) vals[z] = pool.pop();
+      const k = pick([1, 2, 3]), word = { 1: "only one shape", 2: "exactly two shapes", 3: "all three shapes" }[k];
+      const inZ = z => z.length === k, a = Object.keys(vals).filter(inZ).reduce((s, z) => s + vals[z], 0);
+      const wrongs = [Object.values(vals).reduce((s, v) => s + v, 0) - a, a + vals.abc, a + 10, a - 10 > 0 ? a - 10 : a + 7, Object.keys(vals).filter(z => z.length >= k).reduce((s, z) => s + vals[z], 0)];
+      const inner = `<circle cx="62" cy="62" r="42" fill="none" stroke="#222" stroke-width="2"/><circle cx="98" cy="62" r="42" fill="none" stroke="#222" stroke-width="2"/><circle cx="80" cy="100" r="42" fill="none" stroke="#222" stroke-width="2"/>` +
+        Object.keys(Z).map(z => `<text x="${Z[z][0][0]}" y="${Z[z][0][1] + 5}" font-size="14" text-anchor="middle" font-family="Arial" font-weight="bold">${vals[z]}</text>`).join("");
+      return picQ({ type: "Overlapping shapes", q: `What is the sum of the numbers that are in <b>${word}</b>?<br>${SVG(160, 160, inner)}`, ans: String(a), opts: numOpts(a, wrongs),
+        fast: `In ${word}: ${Object.keys(vals).filter(inZ).map(z => vals[z]).join(" + ")} = <b>${a}</b>.`,
+        trap: `The centre number is inside all three shapes, not two. And mental adding: watch the carry (an extra 10 is your known slip).`,
+        move: `Colour-code: point at each number and count how many outlines surround it. Add only the ones that match, two at a time.` });
+    },
+    pSequence() {   // rotating arrow (+ growing dots): what comes next?
+      const step = pick([45, 90, -45, -90]), start = pick([0, 45, 90, 135, 180]), dotsUp = Math.random() < 0.5;
+      const frame = i => OPT(arrow(start + step * i) + (dotsUp ? dotsAt(30, 54, i + 1, 2.5) : ""));
+      const a = frame(4);
+      const wrongs = [OPT(arrow(start + step * 5) + (dotsUp ? dotsAt(30, 54, 5, 2.5) : "")), OPT(arrow(start - step * 4) + (dotsUp ? dotsAt(30, 54, 5, 2.5) : "")),
+        OPT(arrow(start + step * 4) + (dotsUp ? dotsAt(30, 54, 4, 2.5) : dotsAt(30, 54, 1, 2.5))), OPT(arrow(start + step * 3) + (dotsUp ? dotsAt(30, 54, 5, 2.5) : "")), OPT(arrow(start + step * 4 + 180) + (dotsUp ? dotsAt(30, 54, 5, 2.5) : ""))];
+      return picQ({ type: "Picture sequence", q: `Which figure comes next in the series?<br>${[0, 1, 2, 3].map(frame).join(" ")}`, ans: a, opts: opts5(a, wrongs),
+        fast: `The arrow turns ${Math.abs(step)}° ${step > 0 ? "clockwise" : "counterclockwise"} each step${dotsUp ? " and one dot is added" : ""}. Next: one more turn${dotsUp ? ", 5 dots" : ""}.`,
+        trap: `Checking only one feature. Every option is right on one thing and wrong on another.`,
+        move: `Name each changing feature (turn, count, colour), predict the next one for each, then find the option that has all of them.` });
+    },
+    pMatrix() {   // 3×3: shape by row, number of copies by column, colour by diagonal
+      const kinds = shuffle(["circle", "triangle", "square", "pentagon"]).slice(0, 3), fills = shuffle(["#fff", "#222", "#aaa"]);
+      const cell = (r, c, x0, y0) => { const n = c + 1, f = fills[(r + c) % 3]; let s = ""; for (let i = 0; i < n; i++) s += shapePath(kinds[r], x0 + 30 - (n - 1) * 9 + i * 18, y0 + 30, 8, f); return s; };
+      const mr = 2, mc = rnd(0, 2);
+      let grid = ""; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+        const x0 = c * 62, y0 = r * 62; grid += `<rect x="${x0 + 1}" y="${y0 + 1}" width="60" height="60" fill="#fff" stroke="#bbb"/>`;
+        grid += (r === mr && c === mc) ? `<text x="${x0 + 31}" y="${y0 + 40}" font-size="26" text-anchor="middle" font-family="Arial">?</text>` : cell(r, c, x0, y0);
+      }
+      const opt = (k, n, f) => { let s = ""; for (let i = 0; i < n; i++) s += shapePath(k, 30 - (n - 1) * 9 + i * 18, 30, 8, f); return OPT(s); };
+      const n = mc + 1, f = fills[(mr + mc) % 3], a = opt(kinds[mr], n, f);
+      const wrongs = [opt(kinds[mr], n === 3 ? 2 : n + 1, f), opt(kinds[1], n, f), opt(kinds[mr], n, fills[(mr + mc + 1) % 3]), opt(kinds[0], n, f), opt(kinds[mr], n, fills[(mr + mc + 2) % 3])];
+      return picQ({ type: "Matrix", q: `Which figure is missing?<br>${SVG(186, 186, grid)}`, ans: a, opts: opts5(a, wrongs),
+        fast: `Row → which shape (${kinds[mr]}s in the last row). Column → how many (${n}). Colour → each colour once per row and column. So: ${n} ${kinds[mr]}${n > 1 ? "s" : ""} in that colour.`,
+        trap: `Getting 2 of the 3 rules right. The wrong options each break exactly one rule.`, move: `Check rows, then columns, then the leftover feature (colour). Eliminate options one rule at a time.` });
+    },
+    pOddArrow() {   // real Q69 idea: four arrows point at 12, 3, 6 or 9; one only diagonally — or: dots = sides, one breaks it
+      if (Math.random() < 0.5) {
+        const straight = shuffle([0, 90, 180, 270]).slice(0, 4), odd = pick([45, 135, 225, 315]);
+        const items = straight.map(g => OPT(arrow(g))), a = OPT(arrow(odd));
+        return picQ({ type: "Picture odd one out", q: `Which figure differs the most from the others?`, ans: a, opts: shuffle([a, ...items]),
+          fast: `Four arrows point at 12, 3, 6 or 9 o'clock. One points diagonally: <b>that one</b>.`, trap: `Direction left/right/up/down doesn't matter; the angle family does.`,
+          move: `Imagine a clock face behind each figure.` });
+      }
+      const kinds = ["triangle", "square", "pentagon", "hexagon", "heptagon"], sides = { triangle: 3, square: 4, pentagon: 5, hexagon: 6, heptagon: 7 };
+      const ko = pick(kinds), ok = kinds.filter(k => k !== ko).map(k => OPT(shapePath(k, 30, 26, 18, "#fff") + dotsAt(30, 52, sides[k], 2.5)));
+      const wrongN = sides[ko] + pick([-1, 1]), a = OPT(shapePath(ko, 30, 26, 18, "#fff") + dotsAt(30, 52, wrongN, 2.5));
+      return picQ({ type: "Picture odd one out", q: `Which figure differs the most from the others?`, ans: a, opts: shuffle([a, ...ok]),
+        fast: `In four figures the number of dots = the number of sides. In one it doesn't (${sides[ko]} sides, ${wrongN} dots).`, trap: `Looking at the shape alone. The rule links two features.`,
+        move: `Count something in each figure (sides, dots, lines) and compare the counts.` });
+    },
+    pAnalogy() {   // A → B (turn 90° + colour swap); C → ?
+      const flag = (rot, fill, mirror) => `<g transform="rotate(${nAng(rot)} 30 30)${mirror ? " translate(60 0) scale(-1 1)" : ""}"><line x1="20" y1="10" x2="20" y2="50" stroke="#222" stroke-width="3"/><polygon points="20,10 44,18 20,27" fill="${fill}" stroke="#222" stroke-width="2"/></g>`;
+      const t = pick([90, -90, 180]), swap = Math.random() < 0.6, f0 = pick(["#fff", "#222"]), f1 = swap ? (f0 === "#fff" ? "#222" : "#fff") : f0;
+      const r0 = pick([0, 90, 180, 270]), r1 = pick([45, 135, 225]);
+      const A = OPT(flag(r0, f0)), B = OPT(flag(r0 + t, f1)), C = OPT(flag(r1, f0)), a = OPT(flag(r1 + t, f1));
+      const wrongs = [OPT(flag(r1 - t + (t === 180 ? 90 : 0), f1)), OPT(flag(r1 + t, f0 === f1 ? (f0 === "#fff" ? "#222" : "#fff") : f0)), OPT(flag(r1 + t, f1, true)), OPT(flag(r1, f1)), OPT(flag(r1 + t + 90, f1))], spare = [OPT(flag(r1 + t + 45, f1)), OPT(flag(r1 + t - 45, f1)), OPT(flag(r1 + t, f0 === "#fff" ? "#aaa" : "#fff")), OPT(flag(r1 + 180, f0))];
+      return picQ({ type: "Picture analogy", q: `${A} → ${B} &nbsp; as &nbsp; ${C} → ?`, ans: a, opts: opts5(a, wrongs, spare),
+        fast: `From the first pair: the flag turns ${t === 180 ? "180°" : "90° " + (t > 0 ? "clockwise" : "counterclockwise")}${swap ? " and its colour swaps" : " and keeps its colour"}. Do the same to the third figure.`,
+        trap: `A mirror image looks like a turn but isn't: the flag points the other way.`, move: `Name the change in words ("quarter turn right, colour swap"), then check each option against both parts.` });
+    },
+    pDomino() {   // dominoes: top +1, bottom −1 (or +2 / alternating); which domino is missing?
+      const pip = (n, cx, cy) => { const P = { 0: [], 1: [[0, 0]], 2: [[-6, -6], [6, 6]], 3: [[-7, -7], [0, 0], [7, 7]], 4: [[-6, -6], [6, -6], [-6, 6], [6, 6]], 5: [[-7, -7], [7, -7], [0, 0], [-7, 7], [7, 7]], 6: [[-6, -8], [6, -8], [-6, 0], [6, 0], [-6, 8], [6, 8]] }[n];
+        return P.map(([x, y]) => `<circle cx="${cx + x}" cy="${cy + y}" r="2.6" fill="#222"/>`).join(""); };
+      const dom = (t, b) => SVG(40, 70, `<rect x="2" y="2" width="36" height="66" rx="5" fill="#fff" stroke="#222" stroke-width="2"/><line x1="4" y1="35" x2="36" y2="35" stroke="#222"/>${pip(t, 20, 18)}${pip(b, 20, 52)}`);
+      const dt = pick([1, -1]), db = pick([-1, 0, 1].filter(x => x !== dt)), t0 = dt > 0 ? rnd(0, 2) : rnd(4, 6), b0 = db > 0 ? rnd(0, 2) : rnd(4, 6);
+      const seq = [0, 1, 2, 3, 4].map(i => [t0 + dt * i, b0 + db * i]);
+      if (seq.some(([t, b]) => t < 0 || t > 6 || b < 0 || b > 6)) return T.pDomino();
+      const m = rnd(1, 4), [mt, mb] = seq[m], a = dom(mt, mb);
+      const cand = [[mt, mb + 1], [mt + 1, mb], [mb, mt], [mt - 1, mb], [mt, mb - 1], [mt + 1, mb + 1]].filter(([t, b]) => t >= 0 && t <= 6 && b >= 0 && b <= 6 && !(t === mt && b === mb)).map(([t, b]) => dom(t, b));
+      const shown = seq.map(([t, b], i) => i === m ? SVG(40, 70, `<rect x="2" y="2" width="36" height="66" rx="5" fill="#f3f3f3" stroke="#999" stroke-dasharray="4"/><text x="20" y="42" font-size="20" text-anchor="middle" font-family="Arial">?</text>`) : dom(t, b)).join(" ");
+      return picQ({ type: "Domino series", q: `Which domino is missing?<br>${shown}`, ans: a, opts: opts5(a, cand, [[mt + 2, mb], [mt, mb + 2], [mt - 2, mb], [mt, mb - 2], [6 - mt, mb], [mt, 6 - mb]].filter(([t, b]) => t >= 0 && t <= 6 && b >= 0 && b <= 6 && !(t === mt && b === mb)).map(([t, b]) => dom(t, b))),
+        fast: `Top half: ${dt > 0 ? "+" : ""}${dt} each step. Bottom half: ${db > 0 ? "+" : ""}${db} each step. So the missing one is <b>${mt} on top, ${mb} below</b>.`,
+        trap: `Treating the domino as one number. Top and bottom follow their own rules.`, move: `Read only the top halves left to right, then only the bottom halves.` });
+    }
+  });
+
+  // family of each template (the 17 numerical ones are "num")
+  const FAMS = { verbal: ["vOpposite", "vSynonym", "vAnalogy", "vAlways", "vFrequency", "vGrammar", "vSaying", "vEncyclopedia"], logic: ["lAge", "lPosition"],
+    letters: ["sMidway", "sWordPos", "sProverb", "sAnagram", "sRotate", "sSeries", "oWords"], pics: ["pVenn", "pSequence", "pMatrix", "pOddArrow", "pAnalogy", "pDomino"] };
+  const FAM = k => Object.keys(FAMS).find(f => FAMS[f].includes(k)) || "num";
+  const MIX = { num: 7, verbal: 4, logic: 3, letters: 3, pics: 3 };     // 20 a day, like the real test (numbers biggest, pictures ~15%)
+
   const KEYS = Object.keys(T);
 
   // ---------- round flow ----------
   function start() {
-    // pick 10 different templates, weighted toward the ones she gets wrong
-    const by = data().byType;
-    const w = KEYS.map(k => ({ k, w: 1 + 2 * ((by[k] && by[k].wrong) || 0) }));
-    const chosen = [];
-    while (chosen.length < ROUND_LEN) {
-      const pool = w.filter(x => !chosen.includes(x.k));
-      let r = Math.random() * pool.reduce((a, x) => a + x.w, 0);
-      for (const x of pool) { r -= x.w; if (r <= 0) { chosen.push(x.k); break; } }
+    // 20 questions mixed like the real test (MIX per family); inside each family the types she misses or answers slowly come up more often
+    const by = data().byType, chosen = [];
+    const weight = k => { const s = by[k] || {}; return 1 + 3 * (s.wrong || 0) + (s.slow || 0); };
+    for (const fam in MIX) {
+      const keys = KEYS.filter(k => FAM(k) === fam); let used = [];
+      for (let i = 0; i < MIX[fam]; i++) {
+        if (used.length >= keys.length) used = [];
+        const pool = keys.filter(k => !used.includes(k));
+        let r = Math.random() * pool.reduce((a, k) => a + weight(k), 0), got = pool[pool.length - 1];
+        for (const k of pool) { r -= weight(k); if (r <= 0) { got = k; break; } }
+        used.push(got); chosen.push(got);
+      }
     }
+    for (let i = chosen.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [chosen[i], chosen[j]] = [chosen[j], chosen[i]]; }
     tg = { i: 0, right: 0, times: [], locked: false, q: null, keys: chosen, startedAt: Date.now() };
     el("testIdle").style.display = "none"; el("testSummary").style.display = "none"; el("testPlay").style.display = "block";
     next();
@@ -2585,6 +2991,7 @@ window.onload = function () {
     el("testProgress").textContent = `Question ${tg.i + 1} of ${ROUND_LEN} | ${tg.right} right`;
     el("testType").textContent = tg.q.type;
     el("testQ").innerHTML = tg.q.q;
+    el("testOpts").className = tg.q.pic && /^<svg/.test(tg.q.opts[0]) ? "pics" : "";
     el("testOpts").innerHTML = tg.q.opts.map((o, i) => `<button class="opt" data-o="${i}"><span class="k">${"ABCDE"[i]}</span> ${o}</button>`).join("");
     el("testResult").textContent = ""; el("testResult").className = "";
     el("testExplain").style.display = "none"; el("testNextBtn").style.display = "none";
@@ -2604,7 +3011,7 @@ window.onload = function () {
       if (q.opts[i] === q.ans) b.classList.add("correct");
       else if (i === idx) b.classList.add("wrong");
     });
-    el("testResult").textContent = ok ? `✅ Right | ${sec.toFixed(1)}s` + (slow ? ` (test pace is ~${PACE}s)` : "") : `❌ The answer is ${q.ans}`;
+    el("testResult").textContent = ok ? `✅ Right | ${sec.toFixed(1)}s` + (slow ? ` (test pace is ~${PACE}s)` : "") : `❌ The answer is ${"ABCDE"[q.opts.indexOf(q.ans)]}` + (/^<svg/.test(q.ans) ? "" : `: ${q.ans}`);
     el("testResult").className = ok ? (slow ? "slow" : "ok") : "bad";
     el("testExplain").innerHTML = `<b>⚡ Fast way:</b> ${q.fast}<br><b>🪤 The trap:</b> ${q.trap}<br><b>⏱ 20-second move:</b> ${q.move}`;
     el("testExplain").style.display = "block";
@@ -2632,7 +3039,7 @@ window.onload = function () {
     saveStore();
     renderMotivation();
     el("testSummary").innerHTML = `<div class="celebrate"><b>Round done:</b> ${tg.right}/${n} right | average ${avg.toFixed(1)}s` +
-      (tg.right >= n * 0.8 && avg <= PACE ? " — test-ready pace 🎯" : ` — goal: 8/10 right at ~${PACE}s each`) + extra + `</div>`;
+      (tg.right >= n * 0.8 && avg <= PACE ? " — test-ready pace 🎯" : ` — goal: 80% right at ~${PACE}s each`) + extra + `</div>`;
     const nb = document.createElement("button");
     nb.textContent = el("nextBtn").textContent.replace("▶ Start:", "▶ Next:");
     nb.className = el("nextBtn").className;
@@ -2893,7 +3300,7 @@ function anyRoundActive() {
       m[z] = { rounds: unionList(x.rounds, y.rounds, 60), mistakes: unionList(x.mistakes, y.mistakes, 30) };
     }
     const pa = a.packs || {}, pb = b.packs || {};
-    m.packs = { rounds: unionList(pa.rounds, pb.rounds, 60), step1: truthyUnion(pa.step1, pb.step1), passed: truthyUnion(pa.passed, pb.passed) };
+    m.packs = { rounds: unionList(pa.rounds, pb.rounds, 60), step1: truthyUnion(pa.step1, pb.step1), passed: truthyUnion(pa.passed, pb.passed), known: truthyUnion(pa.known, pb.known) };
     const ta = a.test || {}, tb = b.test || {};
     m.test = { rounds: unionList(ta.rounds, tb.rounds, 60), byType: {} };
     for (const k of new Set([...Object.keys(ta.byType || {}), ...Object.keys(tb.byType || {})])) {
